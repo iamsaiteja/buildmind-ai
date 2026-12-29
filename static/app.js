@@ -3,7 +3,7 @@ const money=value=>"₹"+value.toLocaleString("en-IN",{maximumFractionDigits:2})
 const colors=["#115d59","#0b9779","#e8aa48","#7794be","#b5bfae"];
 const buttons=document.querySelectorAll("[data-tab]");
 function navigate(){
- const key=["budget","photo","docs"].includes(location.hash.slice(1))?location.hash.slice(1):"budget";
+ const key=["budget","photo","docs","mixlab","team"].includes(location.hash.slice(1))?location.hash.slice(1):"budget";
  for(const b of buttons){
    const active=key===b.dataset.tab;
    b.setAttribute("aria-pressed",String(active));
@@ -24,6 +24,7 @@ async function post(path, data){
 let seq=0,timer,download;
 function clearBudget(){
  seq++;clearTimeout(timer);$("amount").textContent="—";$("unit").textContent="";
+ $("boq").replaceChildren();$("why").replaceChildren();$("bill").disabled=true;
  $("mix").replaceChildren();$("export").disabled=true;$("err").textContent="";
 }
 async function calculate(){
@@ -45,6 +46,7 @@ async function calculate(){
   });
   download=["BuildMind AI,Illustrative estimate",...Object.entries(inputs).map(([k,v])=>k+","+v),"Rate INR per sq ft,"+result.per_sqft,"Total INR,"+result.total,"Synthetic demo only. Excludes land permits taxes and financing."].join("\r\n");
   $("export").disabled=false;
+  showBill(result);
  }catch(e){if(rev===seq)$("err").textContent=e.message}
 }
 $("rates").oninput=()=>{clearBudget();timer=setTimeout(calculate,400)};
@@ -54,7 +56,7 @@ $("export").onclick=()=>{
  const a=document.createElement("a");a.download="BuildMind-estimate.csv";
  a.href=URL.createObjectURL(new Blob([download],{type:"text/csv"}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 };
-calculate();
+window.addEventListener("DOMContentLoaded",calculate);
 $("example").onclick=()=>{$("input").value="Tax Invoice\nGSTIN: SAMPLE\nCement supply, 50 bags\nTaxable value ₹20,000\nAmount payable ₹23,600";$("input").dispatchEvent(new Event("input"))};
 $("input").oninput=()=>{$("label").textContent="Ready to classify";$("terms").textContent=""};
 $("textform").onsubmit=async e=>{
@@ -81,6 +83,7 @@ $("scan").onsubmit=async e=>{
   const result=await post("vision/"+task,form);
   $("preview").src=result.preview;$("preview").hidden=false;
   $("findings").textContent=result.hits.length+" possible matches. "+result.notice;
+  if(task==="segment")$("findings").textContent="Orange mask · "+result.hits[0].coverage+"% of image pixels. Test Dice "+result.hits[0].test_dice+". Review manually. No structural assessment.";
   if(task==="helmets")result.hits.forEach((hit,i)=>{const p=document.createElement("p");p.textContent=(i+1)+". "+hit.label+" · "+hit.score+"%";$("hits").append(p)})
  }catch(e){$("findings").textContent=e.message}
  finally{controls.forEach(c=>c.disabled=false)}

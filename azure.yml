@@ -1,0 +1,12 @@
+$schema: https://azuremlschemas.azureedge.net/latest/commandJob.schema.json
+type: command
+experiment_name: buildmind-strength
+code: .
+compute: azureml:cpu-cluster
+environment:
+  image: python:3.12
+command: >-
+  python -m pip install numpy==2.3.5 scikit-learn==1.8.0 xgboost-cpu==3.5.0 xlrd==2.0.2 &&
+  python concrete.py &&
+  mkdir -p outputs &&
+  cp strength.ubj strength.json outputs/
