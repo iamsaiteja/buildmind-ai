@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "concrete": {
+    "title": "Experimental Data set for concrete compressive strength prediction from IIT Bhubaneswar concrete laboratory",
+    "authors": "Uma Shankar Biswal, Dinakar Pasla, Mayank Mishra",
+    "published": "2022-05-23",
+    "license": "CC BY 4.0",
+    "source": "https://data.mendeley.com/datasets/5wkxzmzwnz/2",
+    "mirror_repository": "1carloso1/ai-inference-system-concrete-strength",
+    "mirror_commit": "d4f16d7770b46c09788c1600aaf7a275797de574",
+    "mirror_path": "data/CCSPIIT.xlsx",
+    "sha256": "d664f0a71d7001bd7ce29289e8e79d441abeb13a992103f38b14d104be2e06fb",
+    "expected_rows": 188
+  },
+  "cost_reference": {
+    "title": "Telangana Government Schedule of Rates 2026-27",
+    "source": "https://pred.telangana.gov.in/ssr.php",
+    "status": "Rate reference only; not actual completed project costs. No automatic training labels."
+  }
+}
