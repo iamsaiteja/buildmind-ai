@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>BuildMind AI • Construction workspace</title>
+<link rel="stylesheet" href="/static/app.css"></head>
+<body><header><div class="wrap row"><div class="brand"><svg width="36" height="38" viewBox="0 0 36 38" fill="none" stroke="#08765f" stroke-width="4"><path d="M3 33V11L17 4l15 7v9l-15 8V16l15-7M10 31V14l13-7M24 28l8-4v9H12"/></svg>BuildMind <em>AI</em></div><a href="/lab/" class="lab">Model lab ↗</a></div></header>
+<main class="wrap">
+<nav aria-label="Workspace"><button data-tab="budget" aria-pressed="true">Cost estimate</button><button data-tab="photo">Site photos</button><button data-tab="docs">Documents</button></nav>
+<section id="budget">
+<div class="eyebrow">01 / PLANNING</div><h1>Build a cost estimate</h1>
+<p>Use your own rates or try the sample project. All amounts are in Indian rupees.</p>
+<div class="grid">
+<form id="rates" class="card"><div class="row"><h2>Project inputs</h2><button type="reset" class="link">Reset sample</button></div>
+<div class="fields">
+<label>Total built-up area <small>sq ft</small><input type="number" name="area" min="300" max="50000" value="1200" required></label>
+<label>Number of floors <small>1–5</small><input type="number" name="floors" min="1" max="5" value="2" required></label>
+<label>Cement <small>₹ / bag</small><input type="number" name="cement" value="400" min="280" max="580" step="any" required></label>
+<label>Steel <small>₹ / kg</small><input type="number" name="steel" value="65" min="45" max="95" step="any" required></label>
+<label>Labour <small>₹ / sq ft</small><input type="number" name="labor" min="250" max="700" value="400" step="any" required></label>
+<label>Finishes <small>₹ / sq ft</small><input type="number" name="finish" min="180" max="1200" value="500" step="any" required></label></div>
+<p class="note">Include the area of all floors in your total. Rates are examples, not live market prices.</p>
+<button class="primary">Calculate estimate →</button><p role="alert" id="err"></p></form>
+<div class="card result"><div class="hero"><div class="eyebrow">ESTIMATED BUILD COST</div><div id="amount" aria-live="polite">Calculating…</div><div id="unit"></div>
+<svg viewBox="0 0 150 108" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M5 101L87 60l60 30M3 85l64-33 78 38M15 95V35L75 5l55 24v64M75 5v66M15 35l55 25 60-31M70 60v42M14 48l56 25 60-32M14 70l56 26 60-32M28 54v22m14-16v23m14-17v23m28-23v23m14-31v23m14-30v23M20 31l55 24 50-28M35 25l54 23m-34-33 55 23M39 41l55-27"/></svg></div>
+<div class="inner"><div class="row"><h2>Cost mix</h2><small>Illustrative</small></div><div id="mix"></div>
+<button id="export" disabled>Download estimate ↓</button></div></div></div>
+<details><summary>How is this estimate calculated?</summary><p>XGBoost predicts a rate per sq ft using synthetic projects. The cost mix uses approximate quantities of 0.42 bags and 4.2 kg of steel per sq ft, plus your labour and finish rates and an allowance for other work. It is a scenario tool, not a contractor quote. Land, approvals, taxes and financing are excluded.</p></details>
+</section>
+<section hidden id="photo"><div class="eyebrow">02 / VISUAL REVIEW</div><h1>Review a site photo</h1><p>Use a clear, well-lit photo. Avoid identifiable people and private information.</p>
+<div class="grid"><form class="card" id="scan"><h2>Choose an analysis</h2><select id="task" aria-label="Analysis"><option value="cracks">Surface marks · OpenCV</option><option value="helmets">Hardhat detection · YOLO</option></select>
+<label>Photo · JPG, PNG or WebP<input type="file" id="image" name="image" accept="image/png,image/jpeg,image/webp" required></label>
+<p class="note">Under 5 MiB and 16 megapixels. Images are processed in memory. The app does not save uploads.</p><button class="primary">Review photo →</button></form>
+<div class="card"><h2>Review findings</h2><p role="status" id="findings">Your annotated photo will appear here.</p><img hidden id="preview" alt="Annotated review"><div id="hits"></div></div></div>
+<details open><summary>Limitations and model credit</summary><p>Thin dark lines can be joints, shadows or cracks. Hardhats may be missed or marked incorrectly. Never use this demo to clear a structure or approve PPE compliance. Get a qualified on-site inspection. Hardhat model by <a href="https://huggingface.co/Hexmon/vyra-yolo-ppe-detection">Hexmon</a> under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Original ONNX weights, filtered to two classes.</p></details></section>
+<section hidden id="docs"><div class="eyebrow">03 / DOCUMENT REVIEW</div><h1>Classify a document</h1><p>Identify invoices, quotations, purchase orders and agreements from text.</p>
+<div class="grid"><form id="textform" class="card"><div class="row"><h2>Document text</h2><button class="link" id="example" type="button">Use sample</button></div>
+<textarea id="input" aria-label="Document text" maxlength="20000" required placeholder="Paste a heading and a few lines here…"></textarea><p class="note">Remove personal or confidential information before submitting.</p><button class="primary">Classify text →</button></form>
+<div class="card"><h2>Suggested category</h2><h3 id="label" role="status">Waiting for text</h3><p id="terms"></p><p class="note">This small English-language classifier uses word patterns from synthetic examples. Verify the category before filing.</p></div></div></section>
+<footer>BuildMind AI &nbsp; / &nbsp; Portfolio demo by Saiteja <a href="/api/metrics">Model metrics ↗</a></footer>
+</main><script src="/static/app.js"></script></body></html>
