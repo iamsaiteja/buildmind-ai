@@ -1,0 +1,15 @@
+const assert=require('node:assert/strict'), House=require('./static/house-engine.js');
+const input={plotW:30,plotD:40,left:3,right:3,front:4,back:3,beds:2,floors:1,height:10,opening:15,waste:8,blockW:24,blockH:8,cementAllowance:.42,steelAllowance:4.2,buildRate:1800};
+const d=House.design(input);
+assert.equal(d.plot,1200);assert.equal(d.area,792);assert.equal(d.total,792);assert.equal(d.open,408);assert.equal(d.cost,1425600);
+assert.ok(Math.abs(d.rooms.reduce((s,r)=>s+r.area,0)-d.area)<1e-6);
+assert.equal(d.rooms.filter(r=>r.kind==='bed').length,2);
+assert.equal(d.quantities.cementBags,333);assert.equal(d.quantities.steelKg,3327);
+const adjusted=House.design({...input,livingDepth:11});assert.equal(adjusted.rooms[0].d,11);assert.notEqual(adjusted.quantities.blocks,d.quantities.blocks);
+const brief=House.parseBrief('40 x 50 ft, 2 floors, 3 BHK');assert.deepEqual(brief,{plotW:40,plotD:50,beds:3,floors:2});
+assert.equal(House.design({...input,...brief}).total,2924);
+assert.deepEqual(House.parseBrief('10 m x 12 m G+1 2bhk'),{plotW:32.81,plotD:39.37,beds:2,floors:2});
+assert.throws(()=>House.design({...input,plotW:15}));assert.throws(()=>House.design({...input,plotW:20,beds:3}));assert.throws(()=>House.design({...input,livingDepth:22}));
+assert.ok(House.priced(d,{}).rows.every(r=>r.amount===null));
+assert.equal(House.priced(d,{cement:{unit:'bag',price:235},steel:{unit:'tonne',price:66}}).total,333*235);
+console.log('PASS: measured geometry, editable room dimensions, plot vs footprint, units, text parsing, estimates and unpriced variants');
