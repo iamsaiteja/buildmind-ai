@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),S=require('./static/house-style.js'),H=require('./static/house-engine.js');
+const p=S.parse('blue walls, red gable roof, 4 wide windows, green kitchen, brown double door, wall rate 25, window rate 6000');
+assert.equal(p.colors.wall,S.palette.blue);assert.equal(p.colors.roof,S.palette.red);assert.equal(p.colors.kitchen,S.palette.green);assert.equal(p.roofShape,'gable');assert.equal(p.windowShape,'wide');assert.equal(p.windows,4);assert.equal(p.doorShape,'double');assert.equal(p.rates.wall,25);assert.equal(p.rates.window,6000);
+assert.equal(S.parse('blue bedroom 1').colors.bed1,S.palette.blue);assert.equal(S.parse('roof blue, roof red').colors.roof,S.palette.red);
+assert.deepEqual(S.parse('design a Taj Mahal').colors,{});
+const d=H.design({plotW:30,plotD:50,left:3,right:3,front:4,back:3,beds:3,floors:1,height:10,opening:15,waste:8,blockW:24,blockH:8,cementAllowance:.42,steelAllowance:4.2,buildRate:1800});
+assert.equal(S.qty(d,p,'window').quantity,15);assert.equal(S.qty(d,p,'wall').quantity,1139);
+assert.equal(S.estimate(d,p,{window:6000})[0].amount,90000);
+assert.equal(S.estimate(d,p,{}).length,0);
+console.log('PASS: live color/style recognition, quote rates and visual quantity cost');
