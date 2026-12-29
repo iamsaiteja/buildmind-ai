@@ -20,13 +20,14 @@ docker build -t buildmind .
 docker run --rm -p 127.0.0.1:8080:8080 buildmind
 ```
 
-Open http://localhost:8080 and http://localhost:8080/lab/. On Render select Docker, repository root, Free instance and /health. The proxy listens on PORT. No external database, credentials or volumes are required. A sleeping free instance may take time to resume.
+Open http://localhost:8080 and http://localhost:8080/lab/. On Render select Docker, repository root, Free instance and /health. The proxy listens on PORT. Public tools work without credentials. Team requires PostgreSQL. A sleeping free instance may take time to resume.
 
-For development with Python 3.12, run these commands in a clean virtual environment.
+For development with Python 3.12, install Tesseract with English and poppler-utils, then run these commands in a clean virtual environment.
 
 ```sh
 pip install -r requirements.txt -r training.txt pytest
 python train.py
+python concrete.py
 python fetch_model.py
 python -m pytest -q
 flask --app app run
@@ -58,4 +59,21 @@ For standalone dashboard development use `streamlit run dashboard.py`. To inspec
 - Hardhat review uses [Hexmon's Vyra YOLOv8m PPE model](https://huggingface.co/Hexmon/vyra-yolo-ppe-detection) under the model card's [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) terms. The ONNX weights remain unchanged. Only hardhat and no-hardhat classes are displayed. Scores are model confidence values. This deployment does not establish real-site accuracy.
 - Review every image with a qualified person. An empty result does not establish safety. Never rely on the app for engineering certification or enforcement.
 
-No database is used for submissions. Requests are processed by the server, and uploaded content is not intentionally retained by the app. Avoid private data. Hosting infrastructure may keep request metadata. Use access controls and rate limiting before any production use.
+## Field tools
+
+- **Cost estimate** generates an area-based draft BOQ. The four extensions add to a partial subtotal. The regression includes other work and is separate. TreeSHAP contributions explain the unit rate, including its baseline. Roundoff can affect the last decimal.
+- **Concrete** trains XGBoost on [I-Cheng Yeh, Concrete Compressive Strength, UCI, 1998](https://doi.org/10.24432/C5PK67), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We transform the original XLS and group by the seven mix quantities before splitting, keeping different ages of each formulation together. 835 train, 195 held out. MAE 3.936 MPa against a median baseline of 12.888 MPa. This experiment does not validate Hyderabad costs, mix designs or structural capacity.
+- **Documents** runs Tesseract English OCR on an image or the first PDF page rendered by Poppler. Check the extracted text before classifying. Uploads are processed on the server and the app does not save them. Use non-sensitive test material.
+- **Site photos** offers a 128×128 dilated CNN mask. Orange pixels indicate candidates. Training used 960 sampled training images, threshold selection used 200 validation images, and pooled Dice was 0.685 on the 112 test images. [Ultralytics crack-seg](https://docs.ultralytics.com/datasets/segment/crack-seg/) provides polygon labels. To reproduce, install CPU PyTorch and onnx in a training environment with the app requirements. Run `python fit_mask.py /path/to/crack.zip` on [this archive](https://github.com/ultralytics/assets/releases/download/v0.0.0/crack-seg.zip). The script checks SHA-256. The ONNX bundle contains trained weights. Coverage is a pixel fraction, never a physical width.
+- **Camera** requires permission, consent and HTTPS. The browser sends sampled JPEG frames to the public service, waits five seconds between completed reviews and stops on tab change. The screen warning is advisory and can be delayed or missed. For local CCTV use an authorized capture device or set BUILDMIND_CAMERA privately to a video stream on a trusted machine. After fetching helmet.onnx, run `python cctv.py`. This separate foreground process keeps frames local and emits terminal alerts with a ten-second cooldown. It exits on disconnect. Do not use for enforcement.
+- **PPE experiment** uses [Ultralytics Construction-PPE](https://docs.ultralytics.com/datasets/detect/construction-ppe/) and YOLOv8n. See the [training run](https://github.com/iamsaiteja/buildmind-ai/actions/runs/52474588281). Four epochs, 400 training images and 200 validation images. Across classes mAP50 was 0.347. Missing-helmet recall was 0.223, so the candidate remains separate from the original live detector. Run the PPE workflow manually to reproduce. Check upstream Ultralytics and dataset terms before redistribution.
+
+## Operations
+
+Public endpoints include POST /api/strength, POST /api/ocr (multipart file), POST /api/vision/segment and GET /api/drift. The latter reports smoothed five-bin population stability index per cost feature over the last 250 estimates in one process. A 0.25 flag after 50 requests prompts review. Sample defaults, repeated requests and restarts bias this signal. It measures input drift only. Prediction quality needs fresh labels.
+
+Set DATABASE_URL privately to a dedicated PostgreSQL connection to enable Team over HTTPS. Without it all public tools still work. Members save totals explicitly. The app stores handles, password hashes, expiring session digests and totals with review status. Reviewers see all totals and may mark someone else's total reviewed. A trusted database operator grants reviewer access to a verified existing handle via a parameterized UPDATE on members.role. Never put passwords or database URLs in this repo. Use disposable data on free hosting. Before public production use, add persistent abuse protection, backups, organization boundaries and retention controls.
+
+The checks workflow runs against PostgreSQL 16, tests mobile Chrome using simulated media, loads the Docker image into a disposable kind cluster and verifies the Service. For a persistent cluster replace buildmind:ci in k8s.yaml with a registry image pinned by digest, provide the optional buildmind-db Secret with DATABASE_URL and expose the service through TLS. No external cluster is assumed.
+
+The monthly workflow rebuilds the same versioned datasets, checks MAE and MAPE limits and saves candidates for 14 days. It does not learn from uploads or automatically promote artifacts. Docker also rebuilds on source changes. For Azure ML, configure the Azure ML CLI v2, workspace and cpu-cluster and submit `az ml job create -f azure.yml -g GROUP -w WORKSPACE` only after reviewing compute costs. This job trains the concrete model and outputs metrics and weights.
