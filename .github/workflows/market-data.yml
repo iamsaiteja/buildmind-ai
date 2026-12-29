@@ -1,7 +1,7 @@
 name: Daily verified market data
 on:
   schedule:
-    - cron: '45 3 * * *'
+    - cron: '15 8 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -10,9 +10,6 @@ on:
     paths: ['market_update.py','market-seed-state.json','static/market-seed.json','.github/workflows/market-data.yml','test_market_update.py','static/market.*']
 permissions:
   contents: read
-concurrency:
-  group: market-data-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -23,58 +20,36 @@ jobs:
           persist-credentials: false
       - run: python -m unittest test_market_update -v
       - run: node --check static/market.js
-      - name: Check actual source feed
+      - name: Validate observed snapshot, source dates and report
         run: |
-          cp market-seed-state.json /tmp/market-state.json
-          python market_update.py --state /tmp/market-state.json --report /tmp/market-latest.json
-          python -c "import json; d=json.load(open('/tmp/market-latest.json')); assert d['count']>=100; print(d['source_date'],d['count'])"
-  publish:
+          python - <<'PY'
+          import json
+          from market_update import make_report
+          state=json.load(open('market-seed-state.json'))
+          report=json.load(open('static/market-seed.json'))
+          assert make_report(state, report['checked_at'])==report
+          print('Verified initial source snapshot:',report['source_date'],report['count'])
+          PY
+  latest-data:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 8
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Prepare verified data snapshot
+        with:
+          persist-credentials: false
+      - name: Validate public market-data release
         run: |
-          set -e
-          cp market-seed-state.json /tmp/market-state.json
-          # An absent branch is the only condition that permits initialisation.
-          set +e
-          git ls-remote --exit-code --heads origin refs/heads/market-data >/tmp/market-branch
-          found=$?
-          set -e
-          if [ "$found" = 0 ]; then
-            git fetch origin refs/heads/market-data:refs/remotes/origin/market-data
-            git show origin/market-data:market-state.json >/tmp/market-state.json
-          elif [ "$found" != 2 ]; then
-            exit "$found"
-          fi
-          echo "$found" >/tmp/market-exists
-          python market_update.py --state /tmp/market-state.json --report /tmp/market-latest.json
-          # Explicitly refuse stale source, preserving last verified public data.
+          git fetch origin refs/heads/market-data:refs/remotes/origin/market-data
+          git show origin/market-data:market-state.json >/tmp/market-state.json
+          git show origin/market-data:market-latest.json >/tmp/market-latest.json
           python - <<'PY'
-          import json,datetime
-          from zoneinfo import ZoneInfo
-          d=json.load(open('/tmp/market-latest.json'))
-          assert d['source_date']==datetime.datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat(), 'Source is not current; preserve last snapshot and mark stale in UI'
+          import json
+          from market_update import make_report, today
+          state=json.load(open('/tmp/market-state.json'))
+          report=json.load(open('/tmp/market-latest.json'))
+          assert make_report(state, report['checked_at'])==report
+          assert report['source_date']==today().isoformat(), 'Latest public rate snapshot is stale'
+          print('Verified current market release:',report['source_date'],report['count'])
           PY
-      - name: Publish only public price observations to market-data branch
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [ "$(cat /tmp/market-exists)" = 0 ]; then
-            git switch -C market-data origin/market-data
-          else
-            git switch --orphan market-data
-          fi
-          cp /tmp/market-state.json market-state.json
-          cp /tmp/market-latest.json market-latest.json
-          printf 'Public catalogue observations quoted with attribution to Clyft: https://clyfthome.com/prices . City-wide indicative rates before GST, not actual invoices. See main branch for methodology.\n' > README.md
-          git add market-state.json market-latest.json README.md
-          if ! git diff --cached --quiet; then
-            git commit -m "Refresh verified Hyderabad market snapshot"
-            git push origin HEAD:refs/heads/market-data
-          fi

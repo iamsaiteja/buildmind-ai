@@ -1,5 +1,5 @@
 """Daily public market observations, exact-SKU changes and cautious research forecasts."""
-import argparse, csv, io, json, math, statistics, urllib.request
+import argparse, csv, io, json, math, statistics
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -38,13 +38,6 @@ def parse_csv(raw, now=None):
     if set(r["category"] for r in out) != set(UNITS) or len({key(r) for r in out}) != len(out):
         raise ValueError("Missing category or duplicate exact SKU")
     return dict(date=day.isoformat(), source=SOURCE, complete=True, items=sorted(out,key=key))
-
-def fetch():
-    with urllib.request.urlopen(SOURCE, timeout=25) as r:
-        raw = r.read(2_000_001)
-    if len(raw) > 2_000_000:
-        raise ValueError("Source exceeds size limit")
-    return parse_csv(raw)
 
 def linear_next(xs):
     n=len(xs)
@@ -125,10 +118,10 @@ def write_json(path,d):
 if __name__=="__main__":
     p=argparse.ArgumentParser()
     p.add_argument("--state",required=True);p.add_argument("--report",required=True)
-    p.add_argument("--csv");p.add_argument("--seed",action="store_true")
+    p.add_argument("--csv",required=True);p.add_argument("--seed",action="store_true")
     args=p.parse_args()
     state=json.loads(Path(args.state).read_text()) if Path(args.state).exists() else {"snapshots":[]}
-    snapshot=parse_csv(Path(args.csv).read_bytes()) if args.csv else fetch()
+    snapshot=parse_csv(Path(args.csv).read_bytes())
     if args.seed:
         # Dec 28 city index had 127 listings, individually matched against Dec 29 JSON/CSV.
         # Every exact variant matched at the same price; the index excludes plywood and wires.
