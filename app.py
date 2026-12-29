@@ -1,8 +1,12 @@
+from accounts import accounts
+from tools_api import api, budget
 from flask import Flask, render_template, request, jsonify
 from engine import estimate, classify, assets
 import vision
 
 app = Flask(__name__)
+app.register_blueprint(api)
+app.register_blueprint(accounts)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 
 
@@ -33,7 +37,10 @@ def home():
 @app.get("/health")
 def health():
     return dict(
-        status="ok", model_run=assets()["run"], helmet_weights=vision.WEIGHTS.exists()
+        release="field2",
+        status="ok",
+        model_run=assets()["run"],
+        helmet_weights=vision.WEIGHTS.exists(),
     )
 
 
@@ -51,7 +58,7 @@ def payload():
 
 @app.post("/api/estimate")
 def cost():
-    return estimate(payload())
+    return budget(payload())
 
 
 @app.post("/api/classify")
@@ -61,7 +68,7 @@ def document():
 
 @app.post("/api/vision/<task>")
 def inspect_image(task):
-    if task not in ("cracks", "helmets"):
+    if task not in ("cracks", "helmets", "segment"):
         return jsonify(error="Unknown image task"), 404
     if "image" not in request.files:
         raise ValueError("Select an image.")

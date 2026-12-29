@@ -125,7 +125,7 @@ def analyze(raw, task):
         raise BlockingIOError()
     try:
         image = read(raw)
-        hits = cracks(image) if task == "cracks" else helmets(image)
+        hits = {"cracks": cracks, "helmets": helmets, "segment": segment}[task](image)
         img = cv.imencode(".jpg", cv.cvtColor(image, cv.COLOR_RGB2BGR))[1]
         return dict(
             hits=hits,
@@ -134,3 +134,37 @@ def analyze(raw, task):
         )
     finally:
         lock.release()
+
+
+def segment(image):
+    import json, onnxruntime as ort
+
+    cfg = ort.SessionOptions()
+    cfg.intra_op_num_threads = 1
+    bundle = json.loads(Path("mask.json").read_text())
+    model = ort.InferenceSession(
+        base64.b64decode(bundle["model"]), cfg, providers=["CPUExecutionProvider"]
+    )
+    x = cv.resize(
+        cv.cvtColor(image, cv.COLOR_RGB2GRAY), (128, 128), interpolation=cv.INTER_AREA
+    )
+    logits = model.run(
+        None, {model.get_inputs()[0].name: x.astype(np.float32)[None, None] / 255}
+    )[0][0, 0]
+    t = bundle["threshold"]
+    mask = (
+        cv.resize(
+            (logits > np.log(t / (1 - t))).astype("uint8"),
+            image.shape[1::-1],
+            interpolation=cv.INTER_NEAREST,
+        )
+        > 0
+    )
+    image[mask] = image[mask] * 0.35 + np.array([255, 84, 20]) * 0.65
+    return [
+        dict(
+            label="Candidate pixels",
+            coverage=round(100 * float(mask.mean()), 3),
+            test_dice=round(bundle["dice"], 3),
+        )
+    ]

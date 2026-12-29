@@ -57,3 +57,79 @@ def test_model():
     assert c.get("/").status_code == 200
     assert c.get("/api/metrics").status_code == 200
     assert c.get("/health").status_code == 200
+
+
+def test_insights():
+    v = c.post("/api/estimate", json=params).get_json()
+    assert v["boq"][0][2] == 504 and v["boq"][1][2] == 5040
+    assert (
+        abs(v["shap"]["base"] + sum(v["shap"]["effects"].values()) - v["per_sqft"])
+        < 0.02
+    )
+    for _ in range(51):
+        c.post("/api/estimate", json=params)
+    assert c.get("/api/drift").json["status"] == "Review input shift"
+    v = c.post(
+        "/api/strength",
+        json=dict(
+            cement=350,
+            slag=0,
+            ash=0,
+            water=180,
+            plasticizer=5,
+            coarse=1000,
+            fine=770,
+            days=28,
+        ),
+    ).json
+    assert 5 < v["prediction"] < 90 and v["metrics"]["mae"] < 8
+    assert c.post("/api/strength", json={}).status_code == 400
+
+
+@pytest.mark.parametrize("ext", ["PNG", "PDF"])
+def test_scan(ext):
+    import cv2, numpy as np
+
+    im = np.full((350, 920, 3), 255, np.uint8)
+    cv2.putText(im, "TAX INVOICE", (50, 180), cv2.FONT_HERSHEY_SIMPLEX, 3, (0, 0, 0), 6)
+    b = io.BytesIO()
+    Image.fromarray(im).save(b, ext)
+    r = c.post("/api/ocr", data={"file": (io.BytesIO(b.getvalue()), "scan." + ext)})
+    assert "INVOICE" in r.json["text"]
+    if ext == "PNG":
+        result = c.post(
+            "/api/vision/segment",
+            data={"image": (io.BytesIO(b.getvalue()), "wall.png")},
+        )
+        assert result.json["hits"][0]["test_dice"] > 0.6
+
+
+def test_roles():
+    import os, secrets, psycopg
+
+    if not os.getenv("TEST_DB"):
+        pytest.skip("requires isolated test database")
+    a, b = app.test_client(), app.test_client()
+
+    def post(client, action, data={}):
+        return client.post(
+            "/api/team/" + action, json=data, base_url="https://localhost"
+        )
+
+    u = dict(
+        handle=secrets.token_hex(6), password=secrets.token_hex(14), role="reviewer"
+    )
+    assert post(a, "list").status_code == 401
+    assert post(a, "join", u).status_code == 200
+    row = post(a, "save", params).json["rows"][0]
+    assert post(a, "review", dict(id=row[0])).status_code == 403
+    post(a, "logout")
+    assert post(a, "list").status_code == 401
+    assert post(a, "login", u).status_code == 200
+    v = dict(u, handle=secrets.token_hex(6))
+    post(b, "join", v)
+    assert post(b, "list").json["rows"] == []
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+        db.execute("UPDATE members SET role='reviewer' WHERE handle=%s", (v["handle"],))
+    assert post(b, "review", dict(id=row[0])).json["rows"][0][2]
+    assert post(a, "list").json["rows"][0][2]

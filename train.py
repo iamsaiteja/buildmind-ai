@@ -36,6 +36,8 @@ model = XGBRegressor(
     base_score=2000,
 )
 model.fit(x[:5000], y[:5000])
+model.save_model("budget.ubj")
+np.save("reference.npy", x[:5000])
 pred = model.predict(x[5000:])
 frame = MetricFrame(
     metrics=mean_absolute_percentage_error,

@@ -14,11 +14,23 @@ jobs:
       - run: pip install playwright pillow
       - run: docker build -t buildmind .
       - run: |
-          docker run --name bm --memory=512m -d -p 127.0.0.1:8080:8080 buildmind
+          docker network create lab
+          docker run -d --network lab --name db -e POSTGRES_PASSWORD=ci-only postgres:16-alpine
+          docker run --network lab --name bm -e DATABASE_URL=postgresql://postgres:ci-only@db/postgres --memory=512m -d -p 127.0.0.1:8080:8080 buildmind
           curl --retry-all-errors --retry 8 --retry-delay 3 -fsS http://127.0.0.1:8080/health
           docker cp test_app.py bm:/tmp/test_app.py
           docker exec -u 0 bm pip install pytest
-          docker exec -e PYTHONPATH=/work bm python -m pytest -q /tmp/test_app.py
+          docker exec -e TEST_DB=1 -e PYTHONPATH=/work bm python -m pytest -q /tmp/test_app.py
           python -u check_browser.py
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: field
+      - run: |
+          docker tag buildmind buildmind:ci
+          kind load docker-image buildmind:ci --name field
+          kubectl apply -f k8s.yaml
+          kubectl rollout status deployment/buildmind --timeout=180s
+          kubectl port-forward svc/buildmind 8090:80 &
+          curl --retry 6 --retry-all-errors -fsS localhost:8090/health | grep field2
       - if: always()
         run: docker logs bm || true

@@ -7,3 +7,7 @@ models.json
 .venv/
 *.db
 .ruff_cache/
+
+*.ubj
+reference.npy
+strength.json
