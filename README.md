@@ -1,5 +1,7 @@
 # BuildMind AI
 
+[Open BuildMind AI](https://buildmind-ai-saiteja.onrender.com/) · [Model lab](https://buildmind-ai-saiteja.onrender.com/lab/) · [API metrics](https://buildmind-ai-saiteja.onrender.com/api/metrics)
+
 A standalone construction portfolio project by Saiteja. Explore a planning estimate, classify a document excerpt, flag linear surface marks, and review hardhat detections. The Flask app serves a mobile interface and JSON API. The Streamlit model lab runs under /lab/. No Gemini or paid API key is needed.
 
 ## Try it
