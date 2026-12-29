@@ -5,6 +5,7 @@ import os
 from playwright.sync_api import sync_playwright, expect
 from PIL import Image, ImageDraw
 from test_boq_browser import check_boq
+from test_house_browser import check_house
 
 site = os.getenv("SITE", "http://127.0.0.1:8080").rstrip("/")
 expect.set_options(timeout=90000)
@@ -84,4 +85,5 @@ with sync_playwright() as pw:
     assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
     print("PASS: market snapshot, price comparison, mobile layout and customer budget")
     check_boq(page, site)
+    check_house(page, site)
     browser.close()
