@@ -1,0 +1,55 @@
+name: Daily verified market data
+on:
+  schedule:
+    - cron: '15 8 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['market_update.py','market-seed-state.json','static/market-seed.json','.github/workflows/market-data.yml','test_market_update.py']
+  pull_request:
+    paths: ['market_update.py','market-seed-state.json','static/market-seed.json','.github/workflows/market-data.yml','test_market_update.py','static/market.*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python -m unittest test_market_update -v
+      - run: node --check static/market.js
+      - name: Validate observed snapshot, source dates and report
+        run: |
+          python - <<'PY'
+          import json
+          from market_update import make_report
+          state=json.load(open('market-seed-state.json'))
+          report=json.load(open('static/market-seed.json'))
+          assert make_report(state, report['checked_at'])==report
+          print('Verified initial source snapshot:',report['source_date'],report['count'])
+          PY
+  latest-data:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate public market-data release
+        run: |
+          git fetch origin refs/heads/market-data:refs/remotes/origin/market-data
+          git show origin/market-data:market-state.json >/tmp/market-state.json
+          git show origin/market-data:market-latest.json >/tmp/market-latest.json
+          python - <<'PY'
+          import json
+          from market_update import make_report, today
+          state=json.load(open('/tmp/market-state.json'))
+          report=json.load(open('/tmp/market-latest.json'))
+          assert make_report(state, report['checked_at'])==report
+          assert report['source_date']==today().isoformat(), 'Latest public rate snapshot is stale'
+          print('Verified current market release:',report['source_date'],report['count'])
+          PY
