@@ -11,3 +11,6 @@ models.json
 *.ubj
 reference.npy
 strength.json
+
+.field-candidate/
+approved-data/
