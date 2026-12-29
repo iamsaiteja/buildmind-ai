@@ -63,6 +63,9 @@ with sync_playwright() as pw:
     page.click("#monitor")
     expect(page.locator("#frame")).to_be_hidden()
     print("PASS: simulated camera start, inference and stop")
+    if os.getenv("SITE"):
+        assert page.request.get(site + "/ready").ok
+        print("PASS: database readiness")
     page.goto(site + "/lab/", wait_until="domcontentloaded")
     expect(page.get_by_text("Model lab", exact=True).first).to_be_visible()
     expect(page.get_by_text("2.97%", exact=True).first).to_be_visible()

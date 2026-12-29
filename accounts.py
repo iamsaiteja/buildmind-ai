@@ -15,6 +15,11 @@ def digest(token):
 
 
 def init(db):
+    # The lock is released with the migration transaction, before password work.
+    db.execute("SELECT pg_advisory_xact_lock(7261332)")
+    if db.execute("SELECT to_regclass('public.bm_schema')").fetchone()[0]:
+        db.commit()
+        return
     db.execute(
         "CREATE TABLE IF NOT EXISTS members(handle text primary key, password_hash text not null, role text default 'member' check(role in ('member','reviewer')))"
     )
@@ -24,6 +29,35 @@ def init(db):
     db.execute(
         "CREATE TABLE IF NOT EXISTS reports(id bigserial primary key, handle text references members, amount bigint, checked boolean default false)"
     )
+
+    db.execute(
+        "ALTER TABLE members ADD COLUMN IF NOT EXISTS tenant uuid NOT NULL DEFAULT gen_random_uuid()"
+    )
+    db.execute("ALTER TABLE reports ADD COLUMN IF NOT EXISTS tenant uuid")
+    db.execute(
+        "UPDATE reports r SET tenant=m.tenant FROM members m WHERE r.handle=m.handle AND r.tenant IS NULL"
+    )
+    db.execute("ALTER TABLE reports ALTER COLUMN tenant SET NOT NULL")
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS reports_by_client ON reports(tenant,id DESC)"
+    )
+    db.execute("CREATE TABLE bm_schema(version int PRIMARY KEY)")
+    db.execute("INSERT INTO bm_schema VALUES (1)")
+    db.commit()
+
+
+@accounts.get("/ready")
+def ready():
+    url = os.getenv("DATABASE_URL") or os.getenv("DATABASE_YRL")
+    if url:
+        try:
+            with psycopg.connect(url, connect_timeout=4) as db:
+                init(db)
+                db.execute("SELECT tenant FROM reports LIMIT 0")
+                return {"storage": "ready"}
+        except psycopg.Error:
+            pass
+    return {"storage": "unavailable"}, 503
 
 
 @accounts.post("/api/team/<action>")
@@ -97,31 +131,39 @@ def team(action):
                 r.delete_cookie("__Host-bm", secure=True)
                 return r
             user = db.execute(
-                "SELECT handle,role FROM sessions JOIN members USING(handle) WHERE token=%s AND expires>now()",
+                "SELECT handle,role,tenant FROM sessions JOIN members USING(handle) WHERE token=%s AND expires>now()",
                 (token,),
             ).fetchone()
             if not user:
                 return dict(error="Log in first"), 401
-            handle, role = user
+            handle, role, tenant = user
             if action == "save":
                 db.execute(
-                    "INSERT INTO reports(handle,amount) VALUES (%s,%s)",
-                    (handle, estimate(data)["total"]),
+                    "INSERT INTO reports(handle,amount,tenant) VALUES (%s,%s,%s)",
+                    (handle, estimate(data)["total"], tenant),
                 )
             elif action == "review":
                 if role != "reviewer":
                     return dict(error="Reviewer only"), 403
-                if type(data.get("id")) != int:
+                if type(data.get("id")) != int or not 0 < data["id"] < 2**63:
                     raise ValueError("Invalid report")
-                db.execute(
-                    "UPDATE reports SET checked=true WHERE id=%s AND handle<>%s",
-                    (data["id"], handle),
+                changed = db.execute(
+                    "UPDATE reports SET checked=true WHERE id=%s AND handle<>%s AND tenant=%s",
+                    (data["id"], handle, tenant),
                 )
+                if not changed.rowcount:
+                    return dict(error="Report unavailable"), 404
+            elif action == "export":
+                rows = db.execute(
+                    "SELECT id, amount, checked FROM reports WHERE tenant=%s AND handle=%s ORDER BY id",
+                    (tenant, handle),
+                ).fetchall()
+                return dict(rows=rows)
             elif action != "list":
                 return dict(error="Unknown action"), 404
             rows = db.execute(
-                "SELECT id,amount,checked,handle=%s FROM reports WHERE handle=%s OR %s='reviewer' ORDER BY id DESC LIMIT 25",
-                (handle, handle, role),
+                "SELECT id,amount,checked,handle=%s FROM reports WHERE tenant=%s AND (handle=%s OR %s='reviewer') ORDER BY id DESC LIMIT 25",
+                (handle, tenant, handle, role),
             ).fetchall()
             return dict(handle=handle, role=role, rows=rows)
     except psycopg.errors.UniqueViolation:

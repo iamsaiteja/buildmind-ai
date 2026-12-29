@@ -22,6 +22,20 @@ jobs:
           docker exec -u 0 bm pip install pytest
           docker exec -e TEST_DB=1 -e PYTHONPATH=/work bm python -m pytest -q /tmp/test_app.py
           python -u check_browser.py
+      - name: Restore into a fresh PostgreSQL database and check records
+        run: |
+          docker cp backup.sh db:/tmp/backup.sh
+          docker exec -e PGUSER=postgres -e PGDATABASE=postgres -e BACKUP_DIR=/tmp/private db bash /tmp/backup.sh
+          docker exec -u postgres db createdb restore_test
+          docker exec db bash -ec 'pg_restore -U postgres --no-owner --no-acl -e -d restore_test /tmp/private/*.dump'
+          for table in members reports; do
+            for database in postgres restore_test; do
+              docker exec db psql -U postgres -d "$database" -At -c "SELECT * FROM $table ORDER BY 1" | sha256sum > "/tmp/$database.digest"
+            done
+            diff /tmp/postgres.digest /tmp/restore_test.digest
+          done
+          test "$(docker exec db psql -U postgres -d restore_test -At -c 'SELECT count(*) FROM sessions')" = 0
+          test "$(docker exec db psql -U postgres -d restore_test -At -c 'SELECT count(*) FROM reports')" -gt 0
       - uses: helm/kind-action@v1
         with:
           cluster_name: field
@@ -31,6 +45,6 @@ jobs:
           kubectl apply -f k8s.yaml
           kubectl rollout status deployment/buildmind --timeout=180s
           kubectl port-forward svc/buildmind 8090:80 &
-          curl --retry 6 --retry-all-errors -fsS localhost:8090/health | grep field2
+          curl --retry 6 --retry-all-errors -fsS localhost:8090/health | grep field3
       - if: always()
         run: docker logs bm || true

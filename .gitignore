@@ -11,3 +11,8 @@ models.json
 *.ubj
 reference.npy
 strength.json
+*.dump
+.pending.*
+*.csv
+.env.*
+backups/

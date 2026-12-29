@@ -82,3 +82,12 @@ window.addEventListener('pagehide',()=>stop())
 window.addEventListener('hashchange',()=>{stop();if(location.hash==='#team')team('list')})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
 $('monitor').closest('details').ontoggle=e=>{if(!e.target.open)stop()}
+$('mycsv').onclick=async()=>{
+ try{
+ const d=await post('team/export',{})
+ const a=document.createElement('a')
+ a.download='BuildMind-my-totals.csv'
+ a.href=URL.createObjectURL(new Blob([['Report,INR,Reviewed',...d.rows.map(row=>row.join(','))].join('\n')],{type:'text/csv'}))
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+ }catch(e){$('msg').textContent=e.message}
+}

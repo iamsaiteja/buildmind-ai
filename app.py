@@ -16,6 +16,12 @@ def private(response):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; form-action 'self'"
+    )
+    response.headers["Permissions-Policy"] = (
+        "camera=(self), microphone=(), geolocation=()"
+    )
     return response
 
 
@@ -37,7 +43,7 @@ def home():
 @app.get("/health")
 def health():
     return dict(
-        release="field2",
+        release="field3",
         status="ok",
         model_run=assets()["run"],
         helmet_weights=vision.WEIGHTS.exists(),

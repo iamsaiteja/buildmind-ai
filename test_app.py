@@ -131,12 +131,24 @@ def test_roles():
     assert post(b, "list").json["rows"] == []
     with psycopg.connect(os.environ["DATABASE_URL"]) as db:
         db.execute("UPDATE members SET role='reviewer' WHERE handle=%s", (v["handle"],))
+    assert post(b, "list", dict(tenant="ignored")).json["rows"] == []
+    assert post(b, "review", dict(id=row[0])).status_code == 404
+    assert not post(a, "list").json["rows"][0][2]
+    assert post(b, "export").json["rows"] == []
+    assert post(a, "export").json["rows"][0] == row[:3]
+    assert a.get("/ready").status_code == 200
+    with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+        db.execute(
+            "UPDATE members SET tenant=(SELECT tenant FROM members WHERE handle=%s) WHERE handle=%s",
+            (u["handle"], v["handle"]),
+        )
     assert post(b, "review", dict(id=row[0])).json["rows"][0][2]
     assert post(a, "list").json["rows"][0][2]
 
 
 def test_render_database_alias(monkeypatch):
     import psycopg
+
     calls = []
 
     def capture(url, **kwargs):
@@ -150,3 +162,24 @@ def test_render_database_alias(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "standard")
     c.post("/api/team/list", json={})
     assert calls == ["legacy", "standard"]
+
+
+def test_browser_boundaries():
+    assert (
+        c.post(
+            "/api/team/join", json={}, headers={"Sec-Fetch-Site": "cross-site"}
+        ).status_code
+        == 403
+    )
+    assert c.post("/api/team/login", data="test").status_code == 403
+    assert c.get("/").headers["X-Frame-Options"] == "DENY"
+    assert (
+        c.post(
+            "/api/ocr", data={"file": (io.BytesIO(b"x" * (5 * 1024**2)), "a.png")}
+        ).status_code
+        == 413
+    )
+    assert (
+        c.post("/api/ocr", data={"file": (io.BytesIO(b"unknown"), "a.jpg")}).status_code
+        == 400
+    )
