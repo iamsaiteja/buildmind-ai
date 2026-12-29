@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const source='https://raw.githubusercontent.com/iamsaiteja/buildmind-ai/market-data/market-latest.json';
 const money=n=>n===null?'—':'₹'+(n/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
 const el=(tag,txt)=>{let n=document.createElement(tag);n.textContent=txt;return n};
-let report=null, rows=[], comparison=null, generation=0;
+let report=null, rows=[], comparison=null, generation=0, mode='ready', quickCategory='';
 const sample=[['product','variant','unit','quantity','quoted_rate'],['Bangur PPC Cement','50 KG','bag','100','260'],['Dhanlaxmi TMT Steel','10 mm','kg','500','65'],['Sand','River sand','tonne','10','1500']];
 function save(name, data){const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
 async function snapshot(url){const r=await fetch(url,{signal:AbortSignal.timeout(9000),cache:'no-store'});if(!r.ok)throw Error('No source');const d=await r.json();if(d.schema!==1||d.city!=='Hyderabad'||!Array.isArray(d.items)||d.items.length!==d.count||!d.items.length||!/^\d{4}-\d{2}-\d{2}$/.test(d.source_date)||d.items.some(x=>!Number.isFinite(x.price)||x.price<=0||typeof x.product!=='string'||typeof x.variant!=='string'||typeof x.unit!=='string'))throw Error('Invalid source');return d}
@@ -13,7 +13,8 @@ async function init(){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
  $('fresh').textContent=(today===report.source_date?'Today: ':'NOT TODAY — last verified rate date: ')+report.source_date+' · '+report.count+' catalogue variants · Hyderabad · before GST';
  $('fresh').classList.toggle('market-stale',today!==report.source_date);
- $('file').disabled=$('example').disabled=false;
+ $('file').disabled=$('example').disabled=$('upload').disabled=$('quick').disabled=false;
+ renderMaterials();quickOptions();draw();
 }
 function draw(){
  const b=$('basis').checked;comparison=BOQ.compare(rows,report.items,b);
@@ -27,15 +28,17 @@ function draw(){
    $('rows').append(tr);
  }
  const s=comparison;
+ renderVisual(s);
  $('summary').textContent=rows.length?s.matched+' matched / '+s.unmatched+' unpriced · Full quoted BOQ '+money(s.quoted)+' · Matched quoted '+money(s.matchedQuoted)+' · Matched catalogue '+money(s.market)+' · '+(s.difference===null?'Difference withheld until basis is confirmed and a match exists.':'Quoted minus catalogue: '+money(s.difference)):'Load a BOQ to begin.';
  $('download').disabled=!rows.length;$('clear').disabled=!rows.length;
 }
-function load(data){rows=BOQ.parse(data);$('basis').checked=false;draw();$('msg').textContent=rows.length+' rows loaded. Review matches and confirm the rate basis.'}
-function reset(){rows=[];comparison=null;$('basis').checked=false;$('file').value='';$('msg').textContent='';if(report)draw()}
+function load(data,kind='file'){rows=BOQ.parse(data);mode=kind;$('basis').checked=false;draw();$('msg').textContent=rows.length+' rows loaded. Check the price basis below.'}
+function reset(){rows=[];comparison=null;mode='ready';$('basis').checked=false;$('file').value='';$('msg').textContent='';if(report)draw()}
 $('template').onclick=()=>save('BuildMind-BOQ-template.csv',BOQ.toCsv(sample));
-$('example').onclick=()=>{generation++;reset();load(sample)};
+$('example').onclick=()=>{generation++;reset();closeQuick();load(sample,'demo');$('result-panel').scrollIntoView({block:'nearest',behavior:'auto'})};
+$('upload').onclick=()=>{$('file').click()};
 $('basis').onchange=()=>{if(report)draw()};
-$('clear').onclick=()=>{generation++;reset()};
+$('clear').onclick=()=>{generation++;reset();closeQuick()};
 $('download').onclick=()=>{
  if(!comparison)return;
  const c=comparison;save('BuildMind-BOQ-comparison.csv',BOQ.toCsv([
@@ -103,7 +106,7 @@ async function xlsx(buf){
  });
 }
 $('file').onchange=async()=>{
- const f=$('file').files[0],token=++generation;rows=[];$('basis').checked=false;draw();$('msg').textContent='';
+ const f=$('file').files[0],token=++generation;rows=[];mode='ready';closeQuick();$('basis').checked=false;draw();$('msg').textContent='';
  if(!f)return;
  try{
    if(f.size>5_000_000||!f.size)throw Error('Choose a nonempty file under 5 MB');
@@ -111,5 +114,65 @@ $('file').onchange=async()=>{
    if(token===generation)load(data);
  }catch(e){if(token===generation){$('msg').textContent='Could not read file: '+e.message;rows=[];draw()}}
 };
+function renderMaterials(){
+ const icons={'Cement':'▥','Steel':'╫','AAC Blocks':'▦','Red Bricks':'▤','Plywood':'▱','Wires & Cables':'∿'};
+ const wrap=$('material-cards');wrap.replaceChildren();
+ for(const c of report.summaries||[]){
+  const tile=el('button','');tile.type='button';tile.className='material-tile';
+  const symbol=el('span',icons[c.category]||'◈');symbol.className='material-symbol';symbol.setAttribute('aria-hidden','true');
+  const body=el('span',''),name=el('b',c.category),price=el('span',money(Math.round(c.low*100)).replace(/\.00$/,'')+'–'+money(Math.round(c.high*100)).replace(/\.00$/,''));price.className='material-price';
+  body.append(name,price,el('small','/'+c.unit+' · '+c.count+' variants'));tile.append(symbol,body);
+  tile.onclick=()=>openQuick(c.category);wrap.append(tile);
+ }
+}
+function renderVisual(s){
+ const has=!!rows.length,match=s.matched>0;
+ $('mode').textContent=mode==='demo'?'SAMPLE DEMO':mode==='file'?'YOUR UPLOADED BOQ':mode==='quick'?'YOUR MATERIAL LIST':'READY';
+ $('mode').classList.toggle('demo',mode==='demo');
+ const quote=match?money(s.matchedQuoted):'—',market=match?money(s.market):'—';
+ $('v-quote').textContent=$('bar-quote-label').textContent=quote;
+ $('v-market').textContent=$('bar-market-label').textContent=market;
+ $('v-diff').textContent=money(s.difference);
+ $('v-diff-note').textContent=s.difference===null?'Confirm rate basis below':s.difference>0?'Catalogue is lower':s.difference<0?'Catalogue is higher':'Same price';
+ $('v-diff').parentElement.classList.toggle('negative',s.difference<0);
+ const max=Math.max(s.matchedQuoted,s.market,1);
+ $('bar-quote').style.width=match?(100*s.matchedQuoted/max)+'%':'0%';
+ $('bar-market').style.width=match?(100*s.market/max)+'%':'0%';
+ $('v-matched').textContent=s.matched+' matched';$('v-unpriced').textContent=s.unmatched+' unpriced';$('v-full').textContent='Full quotation '+(has?money(s.quoted):'—');
+ const list=$('line-cards');list.replaceChildren();
+ if(!has){list.append(el('p','Upload a bill, enter a material, or try the demo.'));return}
+ for(const r of s.results){
+  const item=el('div','');item.className='line-card'+(r.market===null?' unmatched':'');
+  const head=el('div','');head.className='line-head';const desc=el('div','');desc.append(el('b',r.product),el('small',r.variant+' · '+r.quantity+' '+r.unit));
+  const status=el('span',r.market===null?'No exact match':'Matched');status.className='status';head.append(desc,status);
+  const values=el('div','');values.className='line-values';
+  for(const [label,value] of [['Supplier / '+r.unit,money(Math.round(r.quoted_rate*100))],['Market / '+r.unit,r.market_rate===null?'—':money(Math.round(r.market_rate*100))]]){
+    const box=el('div','');box.append(el('small',label),el('strong',value));values.append(box);
+  }
+  item.append(head,values);
+  if(r.difference!==null){const diff=el('div','Line difference: '+money(r.difference));diff.className='line-diff'+(r.difference<0?' negative':'');item.append(diff)}
+  list.append(item);
+ }
+}
+function quickOptions(){
+ const search=$('quick-search').value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+ const list=$('quick-sku');list.replaceChildren(new Option('Choose product',''));
+ report.items.forEach((x,i)=>{if((!quickCategory||x.category===quickCategory)&&search.every(w=>(x.product+' '+x.variant+' '+x.unit+' '+x.category).toLowerCase().includes(w)))list.append(new Option(x.product+' · '+x.variant+' / '+x.unit,String(i)))});
+ $('quick-rate').textContent='Select a material.';$('quick-unit').textContent='Unit';
+ if(list.options.length===1)$('quick-rate').textContent='No matching catalogue item. Try a different search.';
+}
+function openQuick(category=''){if(!report)return;quickCategory=category;$('quick-panel').hidden=false;$('quick').setAttribute('aria-expanded','true');$('quick-search').value='';$('quick-search').placeholder=category?'Search '+category:'e.g. Bangur PPC, 10 mm';$('quick-error').textContent='';quickOptions();$('quick-panel').scrollIntoView({block:'start',behavior:'auto'})}
+function closeQuick(){$('quick-panel').hidden=true;$('quick').setAttribute('aria-expanded','false')}
+$('quick').onclick=()=>openQuick();$('close-quick').onclick=closeQuick;
+$('quick-search').oninput=quickOptions;
+$('quick-sku').onchange=()=>{const index=$('quick-sku').value,x=index===''?null:report.items[Number(index)];$('quick-rate').textContent=x?'Catalogue: '+money(Math.round(x.price*100))+' / '+x.unit:'Select a material.';$('quick-unit').textContent=x?x.unit:'Unit'};
+$('quick-form').onsubmit=e=>{
+ e.preventDefault();try{
+ const idx=$('quick-sku').value;if(idx==='')throw Error('Choose exact material and size');
+ const x=report.items[Number(idx)];
+ const [row]=BOQ.parse([BOQ.headers,[x.product,x.variant,x.unit,$('quick-qty').value,$('quick-quote').value]]);
+ if(mode!=='demo'&&rows.length>=1000)throw Error('Maximum 1,000 rows');
+ const next=mode==='demo'?[]:rows;generation++;rows=[...next,row];mode='quick';$('basis').checked=false;$('quick-error').textContent='';$('quick-form').reset();quickOptions();closeQuick();$('msg').textContent='Material added. Confirm the same rate basis.';draw();$('result-panel').scrollIntoView({block:'start',behavior:'auto'});
+ }catch(err){$('quick-error').textContent=err.message}
+};
 init().catch(()=>{$('fresh').textContent='No verified market source available. Comparison disabled.'});
-
