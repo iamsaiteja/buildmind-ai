@@ -133,3 +133,20 @@ def test_roles():
         db.execute("UPDATE members SET role='reviewer' WHERE handle=%s", (v["handle"],))
     assert post(b, "review", dict(id=row[0])).json["rows"][0][2]
     assert post(a, "list").json["rows"][0][2]
+
+
+def test_render_database_alias(monkeypatch):
+    import psycopg
+    calls = []
+
+    def capture(url, **kwargs):
+        calls.append(url)
+        raise psycopg.OperationalError()
+
+    monkeypatch.setattr(psycopg, "connect", capture)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("DATABASE_YRL", "legacy")
+    c.post("/api/team/list", json={})
+    monkeypatch.setenv("DATABASE_URL", "standard")
+    c.post("/api/team/list", json={})
+    assert calls == ["legacy", "standard"]

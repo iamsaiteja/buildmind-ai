@@ -35,7 +35,7 @@ def team(action):
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         raise ValueError("Check request")
-    url = os.getenv("DATABASE_URL")
+    url = os.getenv("DATABASE_URL") or os.getenv("DATABASE_YRL")
     if not url:
         return dict(
             error="Team storage is offline. Public tools remain available."
