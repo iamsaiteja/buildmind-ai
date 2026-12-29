@@ -8,7 +8,10 @@ from PIL import Image, ImageDraw
 site = os.getenv("SITE", "http://127.0.0.1:8080").rstrip("/")
 expect.set_options(timeout=90000)
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(channel="chrome")
+    browser = pw.chromium.launch(
+        channel="chrome",
+        args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+    )
     page = browser.new_page(
         viewport={"width": 375, "height": 812}, is_mobile=True, has_touch=True
     )
@@ -22,6 +25,12 @@ with sync_playwright() as pw:
         page.click("#export")
     assert "Total INR" in csv.value.path().read_text()
     print("PASS: budget, mobile width and export")
+    expect(page.locator("#boq")).to_contain_text("1008")
+    page.click("[data-tab=mixlab]")
+    page.click("#concrete button")
+    expect(page.locator("#mpa")).to_contain_text("MPa")
+    assert page.evaluate("document.documentElement.scrollWidth<=window.innerWidth")
+    print("PASS: bill, concrete, SHAP")
     page.click("[data-tab=docs]")
     page.click("#example")
     page.click("#textform .primary")
@@ -37,7 +46,7 @@ with sync_playwright() as pw:
     page.set_input_files(
         "#image", dict(name="line.png", mimeType="image/png", buffer=b.getvalue())
     )
-    for task in ["cracks", "helmets"]:
+    for task in ["cracks", "helmets", "segment"]:
         page.select_option("#task", task)
         with page.expect_response(
             lambda r: r.url.endswith("/api/vision/" + task)
@@ -48,6 +57,12 @@ with sync_playwright() as pw:
             assert result.value.json()["hits"]
         expect(page.locator("#preview")).to_be_visible()
         print("PASS:", task, "inference")
+    page.click("summary:has-text('Live helmet')")
+    page.click("#monitor")
+    expect(page.locator("#frame")).to_be_visible()
+    page.click("#monitor")
+    expect(page.locator("#frame")).to_be_hidden()
+    print("PASS: simulated camera start, inference and stop")
     page.goto(site + "/lab/", wait_until="domcontentloaded")
     expect(page.get_by_text("Model lab", exact=True).first).to_be_visible()
     expect(page.get_by_text("2.97%", exact=True).first).to_be_visible()
